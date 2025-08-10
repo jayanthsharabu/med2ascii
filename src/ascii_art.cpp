@@ -2,6 +2,8 @@
 #include "image.h"
 #include "edge_detection.h"
 #include "output.h"
+#include <vector>
+#include <string>
 
 namespace constants {
     const float GRAYSCALE_WEIGHT_R = 0.299f;
@@ -61,8 +63,59 @@ void processImage(const AsciiArtParams &params){
     std::string ascii_text = generateAsciiText(img, params, edge_magnitudes_ptr);
 
     if(!params.output_path.empty()){
-        
+
+        saveOutputText(ascii_text, params.output_path);
+
+    }
+    else {
+        std::cout << std::endl << ascii_text << std::endl;
     }
     
+}
+
+PixelInfo getPixelInfo(const Image &img, int x, int y, const AsciiArtParams &params, const std::vector<float> edge_magnitudes){
+
+    PixelInfo info;
+    info.color = {0,0,0};
+
+    if (x < 0 || x >= img.width || y < 0 || y < img.height){
+        return info;
+    }
+
+    int pixel_index = (y * img.width + x) + img.channels;
+
+    if (static_cast<size_t>(pixel_index + (img.channels > 0 ? img.channels - 1 : 0)) >= img.data.size()){
+        return info;
+    }
+
+    u_int8_t r = (img.channels >= 1) ? img.data[pixel_index] : 0;
+    u_int8_t g = (img.channels >= 2) ? img.data[pixel_index+1] : 0;
+    u_int8_t b = (img.channels >= 3) ? img.data[pixel_index+2] : 0;
+
+    u_int16_t gray = static_cast<u_int16_t>(
+        constants::GRAYSCALE_WEIGHT_R * r + constants::GRAYSCALE_WEIGHT_G * g + constants::GRAYSCALE_WEIGHT_B * b
+    );
+
+    if(params.detect_edges && edge_magnitudes != nullptr ){
+
+        size_t edge_index = y * img.width + x;
+        if (edge_index < edge_magnitudes->size()){
+            info.edge_magnitude= (*edge_magnitudes)[edge_index];
+        }
+        else{
+            info.edge_magnitude = 0.0f;
+        }
+    }
+    else{
+        info.brighness = gray;
+    }
+
+    if (params.color && img.channels >= 3){
+        info.color[0] = r;
+        info.color[1] = g;
+        info.color[2] = b;
+    }
+
+    return info;
 }
 
