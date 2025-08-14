@@ -7,6 +7,7 @@
 #include <cmath>
 #include <algorithm>
 #include <iostream>
+#include <thread>
 
 namespace constants {
     const float GRAYSCALE_WEIGHT_R = 0.299f;
@@ -78,7 +79,7 @@ void processImage(const AsciiArtParams &params){
     
 }
 
-PixelInfo getPixelInfo(const Image &img, int x, int y, const AsciiArtParams &params, const std::vector<float> edge_magnitudes){
+PixelInfo getPixelInfo(const Image &img, int x, int y, const AsciiArtParams &params, const std::vector<float> *edge_magnitudes){
 
     PixelInfo info;
     info.color = {0,0,0};
@@ -190,3 +191,146 @@ std::string generateAsciiText(const Image &img, const AsciiArtParams &params, co
 
 // video processing
 
+
+Image mattoImage(const cv::Mat &mat){
+
+    Image img;
+
+    img.width = mat.cols;
+    img.height = mat.rows;
+    img.channels = mat.channels();
+
+    size_t data_size = img.width * img.height * img.channels;
+    img.data.resize(data_size);
+
+    if (img.channels == 3){
+        cv::Mat rgb_mat;
+        cv::cvtColor(mat, rgb_mat, cv::COLOR_BayerBG2BGR);
+        memcpy(img.data.data(), rgb_mat.data, data_size);
+    }
+    else{
+        memcpy(img.data.data(), mat.data, data_size);
+    }
+
+    return img;
+}
+
+bool isVideoFile(const std::string &filename){
+
+    std::string lower = filename;
+    std::transform(lower.begin(), lower.end(), lower.begin(), ::tolower);
+
+    return (lower.find(".mp4") != std::string::npos ||
+    lower.find(".avi") != std::string::npos ||
+    lower.find(".mov") != std::string::npos ||
+    lower.find(".mkv") != std::string::npos ||
+    lower.find(".webm") != std::string::npos ||
+    lower.find(".gif") != std::string::npos ||
+    lower.find(".m4v") != std::string::npos ||
+    lower.find(".wmv") != std::string::npos ||
+    lower.find(".flv") != std::string::npos);
+}
+
+
+
+bool processVideo(const std::string &videoFile, const AsciiArtParams &params, int frameDelay){
+
+    cv::VideoCapture cap(videoFile);
+    if (!cap.isOpened()){
+        std::cerr << "Failed to Open the Vid" << videoFile << std::endl;
+        return false;
+    }
+
+    double fps = cap.get(cv::CAP_PROP_FPS);
+    int calculated_delay = (fps > 0) ? static_cast<int>(1000.0 / fps) : 100;
+    int actual_delay = (frameDelay == 100) ? calculated_delay : frameDelay;
+
+    std::cout << "\033c" << std::flush;                    
+    std::cout << "\033[?1049h" << std::flush;               
+    std::cout << "\033[2J\033[1;1H\033[?25l" << std::flush;
+    std::cout << "\033[?1000h" << std::flush;  
+
+    int frameCount = 0;
+    cv::Mat frame;
+    auto lastFrameTime = std::chrono::steady_clock::now();
+    int prevHeight = 0;
+    int prevWidth = 0;
+
+    while (true){
+
+        cap >> frame;
+        if(frame.empty()){
+            break;
+        }
+
+        Image img = mattoImage(frame);
+
+        if (params.auto_fit){
+            img = resizeImage(img, params.aspect_ratio, true);
+        }
+        else if (params.scale != 1.0f){
+            img = resizeImage(img, params.scale, params.aspect_ratio);
+        }
+        else{
+            img = resizeImage(img, 1.0f, params.aspect_ratio);
+        }
+
+
+        std::vector<float> edge_magnitudes;
+        const std::vector<float> *edge_magnitudes_ptr = nullptr;
+
+        if (params.detect_edges){
+            edge_magnitudes = detectEdges(img);
+            edge_magnitudes_ptr = &edge_magnitudes;
+        }
+        
+
+        std::string ascii_text = generateAsciiText(img, params, edge_magnitudes_ptr);
+
+        int current_height = img.height;
+        int current_width = img.width;
+
+
+        std::cout << "\033[1;1H" << std::flush;
+
+        if (prevHeight > 0 || prevWidth > 0){
+            if (current_height < prevHeight){
+                for (int i = current_height + 1; i <= prevHeight; i++){
+                    std::cout << "\033[" << i << ";1H\033[K";
+                }
+            }
+
+            if (current_height < prevHeight){
+                int max_height = std::max(current_height, prevHeight);
+                for (int line = 1; line <= max_height; line ++){
+                    std::cout << "\033[" << line << ";" << (current_width + 1) << "H\033[K";
+                }
+            }
+
+            std::cout << "\033[1;1H";
+        }
+
+
+        std::cout << ascii_text << std::flush;
+
+
+        prevHeight = current_height;
+        prevWidth = current_width;
+        frameCount++;
+
+        auto current_time = std::chrono::steady_clock::now();
+        auto elapsed_time = std::chrono::duration_cast<std::chrono::milliseconds>(current_time - lastFrameTime).count();
+
+        if (elapsed_time < actual_delay){
+            std::this_thread::sleep_for(std::chrono::milliseconds(actual_delay - elapsed_time));
+        }
+
+        lastFrameTime = std::chrono::steady_clock::now();
+    }
+    std::cout << "\033[?1000l" << std::flush; 
+    std::cout << "\033[?25h" << std::flush;   
+    std::cout << "\033[?1049l" << std::flush; 
+
+    cap.release();
+    return true;
+}
