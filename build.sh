@@ -17,7 +17,7 @@ rm -rf build
 mkdir build
 cd build
 cmake ..
-make -j$"(nproc)"
+make -j"$(sysctl -n hw.ncpu)"
 
 echo "Build completed sucessfully..!"
-echo "Run ==> './build/med2ascii -h'  for help" 
+echo "Run ==> './build/med2ascii --help'  for help" 

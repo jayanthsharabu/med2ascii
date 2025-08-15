@@ -15,7 +15,7 @@ struct AsciiArtParams {
     float brightness_boost = 1.0f;
     float scale = 1.0f;
     bool detect_edges = false;
-    bool aspect_ratio = 2.0f;
+    float aspect_ratio = 2.0f;
     bool auto_fit = true;
 
 };
