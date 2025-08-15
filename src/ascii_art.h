@@ -35,7 +35,7 @@ PixelInfo getPixelInfo(const Image &img, int x, int y, const AsciiArtParams &par
 
 char selectAsciiChar(const PixelInfo &pixel_info, const AsciiArtParams &params);
 
-bool processVideo(const std::string videoFile, const AsciiArtParams &params, int frameDelay = 100);
+bool processVideo(const std::string &videoFile, const AsciiArtParams &params, int frameDelay = 100);
 
 bool isVideoFile(const std::string &filename);
 
